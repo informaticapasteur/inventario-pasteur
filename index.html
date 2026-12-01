@@ -4791,5 +4791,314 @@ DADOS DE CONTEXTO (JSON, registros podem estar limitados): ${JSON.stringify(cont
         }, 300);
     }
 </script>
+<script>
+(() => {
+    const norm = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR').trim();
+    const filterSpecs = [
+        { id: 'tabela-monitoramento-body', key: 'mon', placeholder: 'Pesquisar equipamento, IP ou setor…', column: 2, label: 'Todos os setores' },
+        { id: 'tabela-manutencao-body', key: 'man', placeholder: 'Pesquisar manutenção, equipamento ou laudo…', column: 5, label: 'Todos os status' },
+        { id: 'tabela-chamados-body', key: 'help', placeholder: 'Pesquisar chamado, solicitante ou equipamento…', column: 6, label: 'Todos os status' },
+        { id: 'tabela-validacao-body', key: 'val', placeholder: 'Pesquisar validação, equipamento ou responsável…', column: 1, label: 'Todos os tipos' },
+        { id: 'tabela-financeiro-body', key: 'fin', placeholder: 'Pesquisar comodato, fornecedor ou equipamento…', column: 0, label: 'Todos os fornecedores' },
+        { id: 'tabela-rastreio-body', key: 'rast', placeholder: 'Pesquisar transferência, equipamento ou motivo…', column: 2, label: 'Todas as origens' },
+        { id: 'tabela-usuarios-body', key: 'usr', placeholder: 'Pesquisar usuário, nome ou perfil…', column: 2, label: 'Todos os perfis' },
+        { id: 'tabela-setores-body', key: 'set', placeholder: 'Pesquisar setor…' },
+        { id: 'tabela-tipos-body', key: 'tipo', placeholder: 'Pesquisar tipo de equipamento…' },
+        { id: 'tabela-empresas-comodato-body', key: 'empresa-com', placeholder: 'Pesquisar empresa de comodato…' },
+        { id: 'tabela-empresas-suporte-body', key: 'empresa-sup', placeholder: 'Pesquisar empresa de suporte…' },
+        { id: 'tabela-helpdesk-responsaveis', key: 'resp', placeholder: 'Pesquisar responsável ou orientação…' },
+        { id: 'tabela-relatorio-detalhado-body', key: 'rel', placeholder: 'Pesquisar relatório por código, ativo ou setor…' }
+    ];
+    const controls = new Map();
+
+    function applyFilter(spec) {
+        const tbody = document.getElementById(spec.id);
+        const control = controls.get(spec.id);
+        if (!tbody || !control) return;
+        const query = norm(control.search.value);
+        const selected = control.select ? norm(control.select.value) : '';
+        Array.from(tbody.rows).forEach(row => {
+            const matchesText = !query || norm(row.textContent).includes(query);
+            const cell = spec.column === undefined ? null : row.cells[spec.column];
+            const matchesChoice = !selected || norm(cell?.textContent) === selected;
+            row.hidden = !(matchesText && matchesChoice);
+        });
+    }
+
+    function setupFilter(spec) {
+        const tbody = document.getElementById(spec.id);
+        if (!tbody) return;
+        let control = controls.get(spec.id);
+        if (!control) {
+            const table = tbody.closest('table');
+            const anchor = table?.closest('.overflow-x-auto') || table?.parentElement;
+            if (!table || !anchor?.parentElement) return;
+            const bar = document.createElement('div');
+            bar.className = 'flex flex-wrap items-center gap-2 mb-3';
+            const search = document.createElement('input');
+            search.type = 'search';
+            search.placeholder = spec.placeholder;
+            search.setAttribute('aria-label', spec.placeholder);
+            search.className = 'min-w-[220px] flex-1 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-primary';
+            search.addEventListener('input', () => applyFilter(spec));
+            bar.appendChild(search);
+            let select = null;
+            if (spec.column !== undefined) {
+                select = document.createElement('select');
+                select.setAttribute('aria-label', spec.label || 'Filtrar');
+                select.className = 'min-w-[170px] bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-primary';
+                select.addEventListener('change', () => applyFilter(spec));
+                bar.appendChild(select);
+            }
+            anchor.parentElement.insertBefore(bar, anchor);
+            control = { bar, search, select };
+            controls.set(spec.id, control);
+        }
+        if (control.select) {
+            const previous = control.select.value;
+            const values = [...new Set(Array.from(tbody.rows).map(row => norm(row.cells[spec.column]?.textContent)).filter(Boolean))]
+                .sort((a, b) => a.localeCompare(b, 'pt-BR'));
+            control.select.replaceChildren(new Option(spec.label || 'Todos', ''));
+            values.forEach(value => {
+                const display = Array.from(tbody.rows).map(row => row.cells[spec.column]?.textContent.trim()).find(text => norm(text) === value) || value;
+                control.select.add(new Option(display, value));
+            });
+            if (values.includes(norm(previous))) control.select.value = previous;
+        }
+        applyFilter(spec);
+    }
+
+    function addButton(container, label, icon, classes, handler, title) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = classes;
+        button.title = title;
+        button.setAttribute('aria-label', title);
+        button.innerHTML = `<i class="fa-solid ${icon}"></i> <span>${label}</span>`;
+        button.addEventListener('click', handler);
+        container.appendChild(button);
+    }
+
+    function addMonitoramentoActions() {
+        const tbody = document.getElementById('tabela-monitoramento-body');
+        if (!tbody || !(typeof db !== 'undefined' && Array.isArray(db.equipamentos))) return;
+        Array.from(tbody.rows).forEach((row, index) => {
+            const cell = row.cells[row.cells.length - 1];
+            if (!cell || cell.dataset.crudAdded) return;
+            const code = row.cells[0]?.textContent.trim();
+            const eq = db.equipamentos.find(item => String(item.codigo || '-') === code) || db.equipamentos[index];
+            if (!eq) return;
+            cell.dataset.crudAdded = '1';
+            addButton(cell, 'Editar', 'fa-pen', 'ml-2 bg-sky-950/60 text-sky-300 border border-sky-800/60 hover:bg-sky-900 px-2.5 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1', () => editarEquipamento(String(eq.id)), 'Editar equipamento');
+            addButton(cell, 'Excluir', 'fa-trash', 'ml-1 bg-red-950/60 text-red-300 border border-red-800/60 hover:bg-red-900 px-2.5 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1', () => excluirEquipamento(String(eq.id)), 'Excluir equipamento');
+        });
+    }
+
+    function addHelpdeskDelete() {
+        if (typeof ehEquipeTecnica !== 'function' || !ehEquipeTecnica()) return;
+        const tbody = document.getElementById('tabela-chamados-body');
+        if (!tbody) return;
+        Array.from(tbody.rows).forEach(row => {
+            const cell = row.cells[row.cells.length - 1];
+            if (!cell || cell.dataset.crudAdded) return;
+            const match = row.cells[0]?.textContent.match(/#([\w-]+)/);
+            if (!match) return;
+            cell.dataset.crudAdded = '1';
+            addButton(cell, 'Excluir', 'fa-trash', 'ml-2 bg-red-950/60 text-red-300 border border-red-800/60 hover:bg-red-900 px-2.5 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1', () => excluirChamado(match[1]), 'Excluir chamado');
+        });
+    }
+
+    function addCrudColumn(table, label) {
+        const header = table?.tHead?.rows?.[0];
+        if (header && !header.querySelector('[data-generated-crud]')) {
+            const th = document.createElement('th');
+            th.className = 'p-3.5 text-center';
+            th.dataset.generatedCrud = '1';
+            th.textContent = label;
+            header.appendChild(th);
+        }
+    }
+
+    function addFinanceActions() {
+        const tbody = document.getElementById('tabela-financeiro-body');
+        if (!tbody || !(typeof db !== 'undefined' && Array.isArray(db.comodatos))) return;
+        addCrudColumn(tbody.closest('table'), 'Ações');
+        if (tbody.rows.length === 1 && tbody.rows[0].cells.length === 1 && tbody.rows[0].cells[0].colSpan) tbody.rows[0].cells[0].colSpan = 4;
+        Array.from(tbody.rows).forEach((row, index) => {
+            if (row.dataset.crudAdded || row.cells.length < 3) return;
+            const item = db.comodatos[index];
+            if (!item) return;
+            const cell = row.insertCell(-1);
+            cell.className = 'p-3.5 text-center whitespace-nowrap';
+            row.dataset.crudAdded = '1';
+            addButton(cell, 'Editar', 'fa-pen', 'bg-sky-950/60 text-sky-300 border border-sky-800/60 hover:bg-sky-900 px-2.5 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1', () => abrirModalComodato(String(item.id)), 'Editar comodato');
+            addButton(cell, 'Excluir', 'fa-trash', 'ml-1 bg-red-950/60 text-red-300 border border-red-800/60 hover:bg-red-900 px-2.5 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1', () => excluirComodato(String(item.id)), 'Excluir comodato');
+        });
+    }
+
+    function addTransferActions() {
+        const tbody = document.getElementById('tabela-rastreio-body');
+        if (!tbody || !(typeof db !== 'undefined' && Array.isArray(db.transferencias))) return;
+        addCrudColumn(tbody.closest('table'), 'Ações');
+        if (tbody.rows.length === 1 && tbody.rows[0].cells.length === 1 && tbody.rows[0].cells[0].colSpan) tbody.rows[0].cells[0].colSpan = 7;
+        Array.from(tbody.rows).forEach((row, index) => {
+            if (row.dataset.crudAdded || row.cells.length < 6) return;
+            const item = db.transferencias[index];
+            if (!item) return;
+            const cell = row.insertCell(-1);
+            cell.className = 'p-3.5 text-center whitespace-nowrap';
+            row.dataset.crudAdded = '1';
+            addButton(cell, 'Editar', 'fa-pen', 'bg-sky-950/60 text-sky-300 border border-sky-800/60 hover:bg-sky-900 px-2.5 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1', () => editarTransferencia(String(item.id)), 'Editar transferência');
+            addButton(cell, 'Excluir', 'fa-trash', 'ml-1 bg-red-950/60 text-red-300 border border-red-800/60 hover:bg-red-900 px-2.5 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1', () => excluirTransferencia(String(item.id)), 'Excluir transferência');
+        });
+    }
+
+    function refreshAll() {
+        filterSpecs.forEach(setupFilter);
+        addMonitoramentoActions();
+        addHelpdeskDelete();
+        addFinanceActions();
+        addTransferActions();
+    }
+
+    const afterRender = {
+        renderizarMonitoramento: () => { setupFilter(filterSpecs.find(x => x.id === 'tabela-monitoramento-body')); addMonitoramentoActions(); },
+        renderizarManutencao: () => setupFilter(filterSpecs.find(x => x.id === 'tabela-manutencao-body')),
+        renderizarChamados: () => { setupFilter(filterSpecs.find(x => x.id === 'tabela-chamados-body')); addHelpdeskDelete(); },
+        renderizarValidacao: () => setupFilter(filterSpecs.find(x => x.id === 'tabela-validacao-body')),
+        renderizarFinanceiro: () => { setupFilter(filterSpecs.find(x => x.id === 'tabela-financeiro-body')); addFinanceActions(); },
+        renderizarRastreabilidade: () => { setupFilter(filterSpecs.find(x => x.id === 'tabela-rastreio-body')); addTransferActions(); },
+        renderizarUsuarios: () => setupFilter(filterSpecs.find(x => x.id === 'tabela-usuarios-body')),
+        renderizarSetores: () => setupFilter(filterSpecs.find(x => x.id === 'tabela-setores-body')),
+        renderizarTipos: () => setupFilter(filterSpecs.find(x => x.id === 'tabela-tipos-body')),
+        renderizarEmpresasComodato: () => setupFilter(filterSpecs.find(x => x.id === 'tabela-empresas-comodato-body')),
+        renderizarEmpresasSuporte: () => setupFilter(filterSpecs.find(x => x.id === 'tabela-empresas-suporte-body')),
+        renderizarResponsaveisHelpdesk: () => setupFilter(filterSpecs.find(x => x.id === 'tabela-helpdesk-responsaveis')),
+        renderizarRelatorioFiltrado: () => setupFilter(filterSpecs.find(x => x.id === 'tabela-relatorio-detalhado-body'))
+    };
+    Object.entries(afterRender).forEach(([name, after]) => {
+        const original = window[name];
+        if (typeof original !== 'function') return;
+        window[name] = function (...args) {
+            const result = original.apply(this, args);
+            after();
+            return result;
+        };
+    });
+
+    const modalComodatoTitle = () => document.querySelector('#modal-comodato h3');
+    const modalComodato = document.getElementById('modal-comodato');
+    if (modalComodato && !document.getElementById('com-id')) {
+        const hidden = document.createElement('input');
+        hidden.type = 'hidden';
+        hidden.id = 'com-id';
+        modalComodato.querySelector('.space-y-4')?.insertBefore(hidden, modalComodato.querySelector('.space-y-4').firstChild);
+    }
+    const openComodatoOriginal = window.abrirModalComodato;
+    if (typeof openComodatoOriginal === 'function') {
+        window.abrirModalComodato = function (id = null) {
+            openComodatoOriginal();
+            const editing = id !== null && id !== undefined;
+            const item = editing ? db.comodatos.find(x => String(x.id) === String(id)) : null;
+            const hidden = document.getElementById('com-id');
+            if (hidden) hidden.value = item ? item.id : '';
+            if (item) {
+                document.getElementById('com-eq-select').value = item.equipamentoId || '';
+                document.getElementById('com-fornecedor').value = item.fornecedor || '';
+                document.getElementById('com-vigencia').value = item.vigencia || '';
+                document.getElementById('com-custo').value = item.custo ?? '';
+                if (modalComodatoTitle()) modalComodatoTitle().textContent = 'Editar Contrato de Comodato';
+                const save = modalComodato.querySelector('button[onclick="salvarComodato()"]');
+                if (save) save.textContent = 'Salvar alterações';
+            } else {
+                ['com-fornecedor', 'com-vigencia', 'com-custo'].forEach(field => { const el = document.getElementById(field); if (el) el.value = ''; });
+                if (hidden) hidden.value = '';
+                if (modalComodatoTitle()) modalComodatoTitle().textContent = 'Adicionar Contrato de Comodato';
+                const save = modalComodato.querySelector('button[onclick="salvarComodato()"]');
+                if (save) save.textContent = 'Salvar';
+            }
+        };
+    }
+    const saveComodatoOriginal = window.salvarComodato;
+    if (typeof saveComodatoOriginal === 'function') {
+        window.salvarComodato = async function () {
+            const id = document.getElementById('com-id')?.value;
+            if (!id) return saveComodatoOriginal();
+            const old = db.comodatos.find(item => String(item.id) === String(id));
+            if (!old) return alert('Comodato não encontrado.');
+            const fornecedor = document.getElementById('com-fornecedor').value.trim();
+            if (!fornecedor) return alert('Informe o fornecedor ou parceiro.');
+            const dados = { ...old, equipamentoId: document.getElementById('com-eq-select').value, fornecedor, vigencia: document.getElementById('com-vigencia').value.trim(), custo: Number(document.getElementById('com-custo').value) || 0 };
+            try {
+                if (firestoreDb) await firestoreDb.collection('comodatos').doc(String(id)).set(dados);
+                const index = db.comodatos.findIndex(item => String(item.id) === String(id));
+                db.comodatos[index] = dados;
+                fecharModalComodato();
+                renderizarFinanceiro();
+                atualizarRelatorios();
+            } catch (error) {
+                console.error('Falha ao atualizar comodato:', error);
+                alert('Não foi possível atualizar o comodato. Verifique a conexão e tente novamente.');
+            }
+        };
+    }
+
+    window.excluirComodato = async function (id) {
+        const item = db.comodatos.find(x => String(x.id) === String(id));
+        if (!item || !confirm(`Excluir o comodato de “${item.fornecedor || 'fornecedor não informado'}”?`)) return;
+        try {
+            if (firestoreDb) await firestoreDb.collection('comodatos').doc(String(id)).delete();
+            db.comodatos = db.comodatos.filter(x => String(x.id) !== String(id));
+            renderizarFinanceiro();
+            atualizarRelatorios();
+        } catch (error) {
+            console.error('Falha ao excluir comodato:', error);
+            alert('Não foi possível excluir o comodato. Verifique a conexão e tente novamente.');
+        }
+    };
+
+    window.editarTransferencia = async function (id) {
+        const item = db.transferencias.find(x => String(x.id) === String(id));
+        if (!item) return alert('Transferência não encontrada.');
+        if (!confirm('Você vai editar os dados do histórico; isso não altera o setor atual do equipamento. Continuar?')) return;
+        const origem = prompt('Setor de origem:', item.origem || '');
+        if (origem === null) return;
+        const destino = prompt('Setor de destino:', item.destino || '');
+        if (destino === null) return;
+        const motivo = prompt('Motivo / observação:', item.motivo || '');
+        if (motivo === null) return;
+        const updated = { ...item, origem: origem.trim(), destino: destino.trim(), motivo: motivo.trim() };
+        if (!updated.origem || !updated.destino) return alert('Origem e destino são obrigatórios.');
+        try {
+            if (firestoreDb) await firestoreDb.collection('transferencias').doc(String(id)).set(updated);
+            Object.assign(item, updated);
+            renderizarRastreabilidade();
+        } catch (error) {
+            console.error('Falha ao editar transferência:', error);
+            alert('Não foi possível editar a transferência. Verifique a conexão e tente novamente.');
+        }
+    };
+
+    window.excluirTransferencia = async function (id) {
+        const item = db.transferencias.find(x => String(x.id) === String(id));
+        if (!item || !confirm('Excluir este registro do histórico? O setor atual do equipamento não será alterado.')) return;
+        try {
+            if (firestoreDb) await firestoreDb.collection('transferencias').doc(String(id)).delete();
+            db.transferencias = db.transferencias.filter(x => String(x.id) !== String(id));
+            if (typeof temLaudoArmazenado === 'function' && temLaudoArmazenado(item) && typeof removerLaudoRegistro === 'function') {
+                try { await removerLaudoRegistro(item); }
+                catch (cleanupError) { console.warn('O registro foi excluído, mas o PDF não pôde ser removido do armazenamento:', cleanupError); }
+            }
+            renderizarRastreabilidade();
+        } catch (error) {
+            console.error('Falha ao excluir transferência:', error);
+            alert('Não foi possível excluir a transferência. Verifique a conexão e tente novamente.');
+        }
+    };
+
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', refreshAll);
+    else refreshAll();
+})();
+</script>
 </body>
 </html>
