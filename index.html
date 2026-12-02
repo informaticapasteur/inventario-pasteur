@@ -2323,12 +2323,10 @@
             return !Number.isNaN(dataManutencao.getTime()) && dataManutencao <= hoje;
         });
 
-        if (anos >= 5) {
-            if (temManutencaoValida) {
-                return { texto: `🛡️ ${anos} anos (Revisado / Seguro)`, classe: 'bg-sky-950/60 text-sky-300 border border-sky-800/60' };
-            } else {
-                return { texto: `⚠️ ${anos} anos (Crítico / Sem Revisão)`, classe: 'bg-red-950/60 text-red-300 border border-red-800/60' };
-            }
+        if (anos >= 4 && temManutencaoValida) {
+            return { texto: `🛡️ ${anos} anos (Revisado / Seguro)`, classe: 'bg-sky-950/60 text-sky-300 border border-sky-800/60' };
+        } else if (anos >= 5) {
+            return { texto: `⚠️ ${anos} anos (Crítico / Sem Revisão)`, classe: 'bg-red-950/60 text-red-300 border border-red-800/60' };
         } else if (anos === 4) {
             return { texto: `⚡ 4 anos (Revisão)`, classe: 'bg-amber-950/60 text-amber-300 border border-amber-800/60' };
         } else {
