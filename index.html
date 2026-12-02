@@ -1261,6 +1261,7 @@
             <p id="modal-chamado-ajuda" class="text-xs text-slate-400 mt-1">Informe os dados do problema. A equipe técnica atualizará o atendimento.</p>
         </div>
         <input type="hidden" id="chamado-id">
+        <input type="hidden" id="chamado-modo-edicao" value="0">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
             <div>
                 <label class="block text-slate-300 mb-1">Solicitante</label>
@@ -3209,7 +3210,8 @@
             const dataAbertura = c.dataAbertura ? new Date(c.dataAbertura).toLocaleString('pt-BR') : '-';
             const ult = Array.isArray(c.historico) && c.historico.length ? c.historico[c.historico.length - 1] : null;
             const trecho = ult ? `<div class="mt-1 text-[10px] text-sky-300"><strong>${escaparTextoChamado(ult.autor || 'Equipe')}:</strong> ${escaparTextoChamado(ult.texto)}</div>` : '';
-            const acao = equipe ? `<button onclick="abrirModalChamado('${escaparTextoChamado(c.id)}')" class="bg-sky-950/60 text-sky-300 border border-sky-800/60 hover:bg-sky-900 px-2.5 py-1.5 rounded-xl text-xs font-semibold" title="Atualizar atendimento"><i class="fa-solid fa-clipboard-check"></i> Atender</button>` : `<span class="text-slate-500">Somente consulta</span>`;
+            const idSeguro = escaparTextoChamado(c.id);
+            const acao = equipe ? `<div class="flex flex-wrap justify-center gap-1.5"><button onclick="abrirModalChamado('${idSeguro}')" class="bg-sky-950/60 text-sky-300 border border-sky-800/60 hover:bg-sky-900 px-2.5 py-1.5 rounded-xl text-xs font-semibold" title="Atualizar atendimento"><i class="fa-solid fa-clipboard-check"></i> Atender</button><button onclick="editarChamado('${idSeguro}')" class="bg-blue-950/60 text-blue-300 border border-blue-800/60 hover:bg-blue-900 px-2.5 py-1.5 rounded-xl text-xs font-semibold" title="Editar ticket" aria-label="Editar ticket"><i class="fa-solid fa-pen-to-square"></i></button><button onclick="excluirChamado('${idSeguro}')" class="bg-red-950/60 text-red-300 border border-red-800/60 hover:bg-red-900 px-2.5 py-1.5 rounded-xl text-xs font-semibold" title="Excluir ticket" aria-label="Excluir ticket"><i class="fa-solid fa-trash"></i></button></div>` : `<span class="text-slate-500">Somente consulta</span>`;
             return `<tr class="border-b border-slate-700/50 hover:bg-slate-800/40 transition">
                 <td class="p-3.5"><div class="font-mono font-semibold text-slate-200">#${escaparTextoChamado(c.id)}</div><div class="mt-1 text-[10px] text-slate-500">${escaparTextoChamado(dataAbertura)}</div></td>
                 <td class="p-3.5 text-slate-300">${escaparTextoChamado(c.solicitanteNome || '-')}<div class="text-[10px] text-slate-500">${escaparTextoChamado(c.contato || '')}</div></td>
@@ -3223,10 +3225,11 @@
         }).join('');
     }
 
-    function abrirModalChamado(id = null, preSelecionarEqId = null) {
+    function abrirModalChamado(id = null, preSelecionarEqId = null, modoEdicao = false) {
         const equipe = ehEquipeTecnica();
         if (!usuarioLogado) return alert('Entre no sistema para abrir um chamado.');
-        if (id !== null && !equipe) return alert('Você pode consultar seus chamados, mas somente a equipe técnica pode atualizar o atendimento.');
+        if (id !== null && !equipe) return alert('Você pode consultar seus chamados, mas somente a equipe técnica pode administrar o atendimento.');
+        if (modoEdicao && !equipe) return alert('Somente a equipe técnica pode editar tickets.');
         const selectEq = document.getElementById('chamado-eq-select');
         selectEq.innerHTML = '<option value="">Não informado</option>' + db.equipamentos.map(e => `<option value="${escaparTextoChamado(e.id)}">[${escaparTextoChamado(e.codigo || 'S/C')}] ${escaparTextoChamado(e.nome)} (${escaparTextoChamado(e.setor)})</option>`).join('');
         if (preSelecionarEqId) selectEq.value = preSelecionarEqId;
@@ -3241,24 +3244,25 @@
         const btnSalvar = document.getElementById('btn-salvar-chamado');
         document.getElementById('modal-chamado').classList.remove('hidden');
         document.getElementById('chamado-id').value = c ? c.id : '';
+        document.getElementById('chamado-modo-edicao').value = modoEdicao && c ? '1' : '0';
         renderizarResponsaveisHelpdesk();
         const selectResponsavelSuporte = document.getElementById('chamado-responsavel-suporte');
         selectResponsavelSuporte.value = c?.helpdeskResponsavelId || '';
-        selectResponsavelSuporte.disabled = !!c;
+        selectResponsavelSuporte.disabled = !!c && !modoEdicao;
         formSolicitante.value = c?.solicitanteNome || usuarioLogado.nome || usuarioLogado.usuario || '';
         contato.value = c?.contato || '';
-        contato.readOnly = !!c;
+        contato.readOnly = !!c && !modoEdicao;
         selectEq.value = c?.equipamentoId || preSelecionarEqId || '';
-        selectEq.disabled = !!c;
+        selectEq.disabled = !!c && !modoEdicao;
         selectUnidade.value = c?.unidade || '';
-        selectUnidade.disabled = !!c;
+        selectUnidade.disabled = !!c && !modoEdicao;
         document.getElementById('chamado-categoria').value = c?.categoria || 'Hardware';
-        document.getElementById('chamado-categoria').disabled = !!c;
+        document.getElementById('chamado-categoria').disabled = !!c && !modoEdicao;
         document.getElementById('chamado-prioridade').value = c?.prioridade || 'Média';
-        document.getElementById('chamado-prioridade').disabled = !!c;
+        document.getElementById('chamado-prioridade').disabled = !!c && !modoEdicao;
         mostrarOrientacoesResponsavelHelpdesk();
         descricao.value = c?.descricao || '';
-        descricao.readOnly = !!c;
+        descricao.readOnly = !!c && !modoEdicao;
         areaTecnica.classList.toggle('hidden', !equipe || !c);
         document.getElementById('chamado-status').value = c?.status || 'Aberto';
         document.getElementById('chamado-tecnico').value = c?.tecnico || (equipe ? usuarioLogado.nome : '');
@@ -3266,15 +3270,24 @@
         document.getElementById('chamado-historico').innerHTML = (c?.historico || []).map(h => `<div class="border-b border-slate-800 pb-2"><strong>${escaparTextoChamado(h.autor)} · ${escaparTextoChamado(h.data ? new Date(h.data).toLocaleString('pt-BR') : '')}</strong><div>${escaparTextoChamado(h.texto)}</div></div>`).join('') || '<p class="text-slate-500">Ainda sem atualizações técnicas.</p>';
         document.getElementById('modal-chamado-titulo').textContent = c ? `Atendimento do chamado #${c.id}` : 'Abrir novo chamado';
         document.getElementById('modal-chamado-ajuda').textContent = c ? 'Revise o status e registre a atualização do atendimento. Para concluir, marque como Resolvido ou Fechado.' : 'Informe o problema e um contato para retorno. O sistema registra solicitante e horário automaticamente.';
-        btnSalvar.textContent = c ? 'Salvar andamento' : 'Enviar chamado';
+        btnSalvar.textContent = modoEdicao && c ? 'Salvar alterações' : c ? 'Salvar andamento' : 'Enviar chamado';
     }
 
-    function fecharModalChamado() { document.getElementById('modal-chamado').classList.add('hidden'); }
+    function editarChamado(id) {
+        if (!ehEquipeTecnica()) return alert('Somente a equipe técnica pode editar tickets.');
+        abrirModalChamado(id, null, true);
+    }
+
+    function fecharModalChamado() {
+        document.getElementById('modal-chamado').classList.add('hidden');
+        document.getElementById('chamado-modo-edicao').value = '0';
+    }
 
     async function salvarChamado() {
         if (!usuarioLogado) return alert('Entre no sistema antes de continuar.');
         const equipe = ehEquipeTecnica();
         const id = document.getElementById('chamado-id').value;
+        const modoEdicao = document.getElementById('chamado-modo-edicao').value === '1';
         const agora = new Date().toISOString();
         if (id && !equipe) return alert('Somente a equipe técnica pode atualizar chamados.');
         const seletorSuporte = document.getElementById('chamado-responsavel-suporte');
@@ -3283,6 +3296,26 @@
         if (id) {
             const existente = db.chamados.find(c => String(c.id) === String(id));
             if (!existente) return alert('Chamado não encontrado.');
+            if (modoEdicao) {
+                const descricao = document.getElementById('chamado-descricao').value.trim();
+                const unidade = document.getElementById('chamado-unidade').value;
+                const contato = document.getElementById('chamado-contato').value.trim();
+                const equipamentoId = document.getElementById('chamado-eq-select').value;
+                const eq = db.equipamentos.find(e => String(e.id) === String(equipamentoId));
+                if (!descricao) return alert('Descreva o problema.');
+                if (!unidade) return alert('Selecione a unidade ou setor.');
+                if (!contato) return alert('Informe um telefone, e-mail ou ramal para contato.');
+                const status = document.getElementById('chamado-status').value;
+                dados = {
+                    ...existente, contato, equipamentoId: equipamentoId || '', equipamentoNome: eq?.nome || 'Não informado',
+                    unidade, categoria: document.getElementById('chamado-categoria').value,
+                    prioridade: document.getElementById('chamado-prioridade').value, descricao,
+                    helpdeskResponsavelId: responsavelSuporte?.id || '', helpdeskResponsavelNome: responsavelSuporte?.nome || '', helpdeskResponsavelTipo: responsavelSuporte?.tipo || '',
+                    status, tecnico: document.getElementById('chamado-tecnico').value.trim(), dataAtualizacao: agora
+                };
+                if (['Resolvido', 'Fechado'].includes(status)) dados.dataFechamento = existente.dataFechamento || agora;
+                else dados.dataFechamento = '';
+            } else {
             const andamento = document.getElementById('chamado-andamento').value.trim();
             const historico = Array.isArray(existente.historico) ? [...existente.historico] : [];
             if (andamento) historico.push({ texto: andamento, autor: usuarioLogado.nome || usuarioLogado.usuario, autorId: String(usuarioLogado.id || usuarioLogado.usuario), data: agora });
@@ -3291,6 +3324,7 @@
             dados = { ...existente, status, tecnico: document.getElementById('chamado-tecnico').value.trim(), historico, dataAtualizacao: agora };
             if (['Resolvido', 'Fechado'].includes(status)) dados.dataFechamento = existente.dataFechamento || agora;
             else dados.dataFechamento = '';
+            }
         } else {
             const descricao = document.getElementById('chamado-descricao').value.trim();
             const unidade = document.getElementById('chamado-unidade').value;
@@ -3325,10 +3359,16 @@
 
     async function excluirChamado(id) {
         if (!ehEquipeTecnica()) return alert('Somente a equipe técnica pode administrar chamados.');
-        if (confirm('Deseja excluir este chamado?')) {
+        const chamado = db.chamados.find(c => String(c.id) === String(id));
+        if (!chamado) return alert('Ticket não encontrado.');
+        if (!confirm(`Deseja excluir permanentemente o ticket #${id}? Esta ação não pode ser desfeita.`)) return;
+        try {
             if (firestoreDb) await firestoreDb.collection('chamados').doc(String(id)).delete();
             db.chamados = db.chamados.filter(c => String(c.id) !== String(id));
             renderizarChamados();
+        } catch (e) {
+            console.error('Não foi possível excluir o ticket:', e);
+            alert('Não foi possível excluir o ticket. Verifique a conexão e as permissões do sistema.');
         }
     }
 
