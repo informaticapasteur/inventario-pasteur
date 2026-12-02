@@ -125,7 +125,9 @@
             gap: .5rem;
         }
 
-        #banner-alerta-criticos {
+        #banner-alerta-criticos,
+        #banner-alerta-manutencoes,
+        #banner-alerta-revisao-4 {
             flex-wrap: wrap;
             gap: .75rem;
             padding: .75rem !important;
@@ -383,6 +385,34 @@
         </div>
         <button onclick="mudarAba('relatorios'); document.getElementById('rel-filtro-ciclo').value='critico'; renderizarRelatorioFiltrado();" class="bg-red-900 hover:bg-red-800 text-white px-3.5 py-1.5 rounded-xl text-xs font-semibold transition shadow-sm cursor-pointer">
             Ver Equipamentos Críticos
+        </button>
+    </div>
+    <div id="banner-alerta-manutencoes" role="alert" aria-live="polite" class="hidden bg-orange-950/80 border-b border-orange-800/80 px-6 py-3 flex items-center justify-between no-print">
+        <div class="flex items-center gap-3">
+            <div class="w-8 h-8 bg-orange-900/60 text-orange-300 rounded-xl flex items-center justify-center">
+                <i class="fa-solid fa-screwdriver-wrench text-base"></i>
+            </div>
+            <div>
+                <h4 class="text-xs font-bold text-orange-200">Atenção: Manutenção vencida!</h4>
+                <p id="texto-alerta-manutencoes" class="text-[11px] text-orange-300"></p>
+            </div>
+        </div>
+        <button type="button" onclick="mudarAba('manutencao')" class="bg-orange-900 hover:bg-orange-800 text-white px-3.5 py-1.5 rounded-xl text-xs font-semibold transition shadow-sm cursor-pointer">
+            Ver Manutenções
+        </button>
+    </div>
+    <div id="banner-alerta-revisao-4" role="status" aria-live="polite" class="hidden bg-amber-950/80 border-b border-amber-800/80 px-6 py-3 flex items-center justify-between no-print">
+        <div class="flex items-center gap-3">
+            <div class="w-8 h-8 bg-amber-900/60 text-amber-300 rounded-xl flex items-center justify-center">
+                <i class="fa-solid fa-clock text-base"></i>
+            </div>
+            <div>
+                <h4 class="text-xs font-bold text-amber-200">Atenção: Revisão de 4 anos pendente!</h4>
+                <p id="texto-alerta-revisao-4" class="text-[11px] text-amber-300"></p>
+            </div>
+        </div>
+        <button type="button" onclick="mudarAba('relatorios'); const filtroCiclo=document.getElementById('rel-filtro-ciclo'); if(filtroCiclo){filtroCiclo.value='atencao'; renderizarRelatorioFiltrado();}" class="bg-amber-900 hover:bg-amber-800 text-white px-3.5 py-1.5 rounded-xl text-xs font-semibold transition shadow-sm cursor-pointer">
+            Ver Equipamentos
         </button>
     </div>
 
@@ -2365,6 +2395,62 @@
         } else {
             banner.classList.add('hidden');
             banner.style.display = 'none';
+        }
+
+        const equipamentosAtivos = (db.equipamentos || []).filter(eq =>
+            !['Descartado', 'Inativo', 'Devolvido'].includes(eq.status)
+        );
+        const agoraAlertas = new Date();
+        const hojeISO = `${agoraAlertas.getFullYear()}-${String(agoraAlertas.getMonth() + 1).padStart(2, '0')}-${String(agoraAlertas.getDate()).padStart(2, '0')}`;
+        const manutencaoMaisRecente = new Map();
+        (db.manutencoes || []).forEach(m => {
+            const eq = equipamentosAtivos.find(item => String(item.id) === String(m.equipamentoId));
+            const realizada = String(m.data || '').slice(0, 10);
+            if (!eq || !/^\d{4}-\d{2}-\d{2}$/.test(realizada)) return;
+            const tipo = String(m.tipo || 'manutenção').trim().toLocaleLowerCase('pt-BR');
+            const chave = `${eq.id}::${tipo}`;
+            const atual = manutencaoMaisRecente.get(chave);
+            if (!atual || realizada > atual.realizada) {
+                manutencaoMaisRecente.set(chave, { equipamentoId: eq.id, realizada, proxima: String(m.proxima || '').slice(0, 10) });
+            }
+        });
+        const equipamentosComManutencaoVencida = new Set();
+        manutencaoMaisRecente.forEach(registro => {
+            if (/^\d{4}-\d{2}-\d{2}$/.test(registro.proxima) && registro.proxima < hojeISO) {
+                equipamentosComManutencaoVencida.add(String(registro.equipamentoId));
+            }
+        });
+        const bannerManutencoes = document.getElementById('banner-alerta-manutencoes');
+        const textoManutencoes = document.getElementById('texto-alerta-manutencoes');
+        if (bannerManutencoes && textoManutencoes) {
+            const quantidade = equipamentosComManutencaoVencida.size;
+            if (quantidade > 0) {
+                textoManutencoes.innerText = `${quantidade} equipamento(s) ativo(s) com manutenção vencida. Acesse a aba Manutenção para consultar e regularizar.`;
+                bannerManutencoes.classList.remove('hidden');
+                bannerManutencoes.style.display = 'flex';
+            } else {
+                bannerManutencoes.classList.add('hidden');
+                bannerManutencoes.style.display = 'none';
+            }
+        }
+
+        let revisoesQuatroAnosPendentes = 0;
+        equipamentosAtivos.forEach(eq => {
+            if (!eq.dataEntrada) return;
+            const ciclo = calcularCiclo(eq.id, eq.dataEntrada);
+            if (ciclo.texto.includes('4 anos (Revisão)')) revisoesQuatroAnosPendentes++;
+        });
+        const bannerRevisao = document.getElementById('banner-alerta-revisao-4');
+        const textoRevisao = document.getElementById('texto-alerta-revisao-4');
+        if (bannerRevisao && textoRevisao) {
+            if (revisoesQuatroAnosPendentes > 0) {
+                textoRevisao.innerText = `${revisoesQuatroAnosPendentes} equipamento(s) completaram 4 anos e aguardam a revisão preventiva.`;
+                bannerRevisao.classList.remove('hidden');
+                bannerRevisao.style.display = 'flex';
+            } else {
+                bannerRevisao.classList.add('hidden');
+                bannerRevisao.style.display = 'none';
+            }
         }
     }
 
