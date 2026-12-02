@@ -5022,5 +5022,112 @@ DADOS DE CONTEXTO (JSON, registros podem estar limitados): ${JSON.stringify(cont
         }, 300);
     }
 </script>
+<script>
+(() => {
+    const configura = [
+        { id: 'tabela-monitoramento-body', busca: 'equipamento, código, setor ou IP', filtros: [{ nome: 'Status da rede', coluna: 4 }] },
+        { id: 'tabela-manutencao-body', busca: 'equipamento, código, tipo ou laudo', filtros: [{ nome: 'Status da manutenção', coluna: 5 }] },
+        { id: 'tabela-helpdesk-responsaveis', busca: 'empresa, prestador ou orientação', filtros: [{ nome: 'Tipo', coluna: 0, chave: 'tipoResponsavel' }] },
+        { id: 'tabela-chamados-body', busca: 'ticket, solicitante, equipamento ou problema', filtros: [{ nome: 'Status do chamado', coluna: 6 }] },
+        { id: 'tabela-validacao-body', busca: 'equipamento, código, validação ou responsável', filtros: [{ nome: 'Status da validação', coluna: 5 }] },
+        { id: 'tabela-financeiro-body', busca: 'fornecedor, vigência ou custo', filtros: [{ nome: 'Fornecedor', coluna: 0 }] },
+        { id: 'tabela-rastreio-body', busca: 'equipamento, origem, destino ou motivo', filtros: [{ nome: 'Origem', coluna: 2 }, { nome: 'Destino', coluna: 3 }] },
+        { id: 'tabela-setores-body', busca: 'setor', filtros: [{ nome: 'Setor', coluna: 0 }] },
+        { id: 'tabela-tipos-body', busca: 'tipo de equipamento', filtros: [{ nome: 'Tipo', coluna: 0 }] },
+        { id: 'tabela-empresas-comodato-body', busca: 'empresa de comodato', filtros: [{ nome: 'Empresa', coluna: 0 }] },
+        { id: 'tabela-empresas-suporte-body', busca: 'empresa de suporte', filtros: [{ nome: 'Empresa', coluna: 0 }] },
+        { id: 'tabela-usuarios-body', busca: 'nome ou usuário', filtros: [{ nome: 'Perfil', coluna: 2 }, { nome: 'Status de pagamento', coluna: 3 }] },
+        { id: 'tabela-relatorio-detalhado-body', busca: 'nome, código, tipo ou setor', filtros: [{ nome: 'Status', coluna: 7 }] }
+    ];
+    const normalizar = valor => String(valor || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR').trim();
+    const ehLinhaDeDados = linha => linha.cells.length > 1 || (linha.cells.length === 1 && linha.cells[0].colSpan <= 1);
+    const textoFiltro = (linha, filtro) => {
+        const celula = linha.cells[filtro.coluna];
+        if (!celula) return '';
+        if (filtro.chave === 'tipoResponsavel') return celula.querySelector('span')?.textContent || '';
+        return celula.innerText || celula.textContent || '';
+    };
+
+    function instalar(config) {
+        const corpo = document.getElementById(config.id);
+        const tabela = corpo?.closest('table');
+        if (!corpo || !tabela || corpo.dataset.filtroCadastroInstalado) return;
+        corpo.dataset.filtroCadastroInstalado = '1';
+        const barra = document.createElement('div');
+        barra.className = 'flex flex-wrap items-center gap-2.5 border-b border-slate-800 bg-slate-900/70 px-3 py-3';
+        barra.setAttribute('role', 'search');
+
+        const busca = document.createElement('input');
+        busca.type = 'search';
+        busca.placeholder = `Pesquisar ${config.busca}...`;
+        busca.setAttribute('aria-label', `Pesquisar ${config.busca}`);
+        busca.className = 'min-w-[200px] flex-1 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500';
+        barra.appendChild(busca);
+
+        const seletores = config.filtros.map((filtro, indice) => {
+            const select = document.createElement('select');
+            select.setAttribute('aria-label', `Filtrar por ${filtro.nome.toLocaleLowerCase('pt-BR')}`);
+            select.className = 'min-w-[150px] bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-500';
+            select.dataset.filtroIndice = String(indice);
+            barra.appendChild(select);
+            return select;
+        });
+
+        const limpar = document.createElement('button');
+        limpar.type = 'button';
+        limpar.textContent = 'Limpar';
+        limpar.className = 'bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 px-3 py-2 rounded-xl text-xs font-semibold';
+        barra.appendChild(limpar);
+        const contador = document.createElement('span');
+        contador.className = 'ml-auto text-[11px] text-slate-400';
+        contador.setAttribute('aria-live', 'polite');
+        barra.appendChild(contador);
+        tabela.parentElement.insertBefore(barra, tabela);
+
+        const linhas = () => Array.from(corpo.querySelectorAll('tr'));
+        function atualizarOpcoes() {
+            config.filtros.forEach((filtro, indice) => {
+                const select = seletores[indice];
+                const anterior = select.value;
+                const valores = [...new Set(linhas().filter(ehLinhaDeDados).map(linha => textoFiltro(linha, filtro).trim()).filter(Boolean))]
+                    .sort((a, b) => a.localeCompare(b, 'pt-BR'));
+                select.replaceChildren(new Option(`Todos: ${filtro.nome}`, ''));
+                valores.forEach(valor => select.add(new Option(valor, normalizar(valor))));
+                if (valores.some(valor => normalizar(valor) === anterior)) select.value = anterior;
+            });
+        }
+        function aplicar() {
+            atualizarOpcoes();
+            const termo = normalizar(busca.value);
+            const rows = linhas();
+            let total = 0;
+            let visiveis = 0;
+            rows.forEach(linha => {
+                if (!ehLinhaDeDados(linha)) { linha.hidden = false; return; }
+                total++;
+                const correspondeBusca = !termo || normalizar(linha.innerText || linha.textContent).includes(termo);
+                const correspondeFiltros = config.filtros.every((filtro, indice) => {
+                    const valorSelecionado = seletores[indice].value;
+                    return !valorSelecionado || normalizar(textoFiltro(linha, filtro)) === valorSelecionado;
+                });
+                const mostrar = correspondeBusca && correspondeFiltros;
+                linha.hidden = !mostrar;
+                if (mostrar) visiveis++;
+            });
+            contador.textContent = `Exibindo ${visiveis} de ${total} ${total === 1 ? 'item' : 'itens'}`;
+        }
+        busca.addEventListener('input', aplicar);
+        seletores.forEach(select => select.addEventListener('change', aplicar));
+        limpar.addEventListener('click', () => { busca.value = ''; seletores.forEach(select => { select.value = ''; }); aplicar(); busca.focus(); });
+        const observador = new MutationObserver(aplicar);
+        observador.observe(corpo, { childList: true, subtree: true });
+        aplicar();
+    }
+
+    function iniciar() { configura.forEach(instalar); }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar, { once: true });
+    else iniciar();
+})();
+</script>
 </body>
 </html>
