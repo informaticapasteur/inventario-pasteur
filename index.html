@@ -660,6 +660,38 @@
             <div id="helpdesk-aviso-solicitante" class="hidden rounded-xl border border-sky-800/60 bg-sky-950/30 p-4 text-xs text-sky-200">
                 <strong>Área do solicitante:</strong> você pode abrir chamados e acompanhar somente as solicitações feitas pela sua conta. O andamento e o encerramento são realizados pela equipe técnica.
             </div>
+            <section id="helpdesk-catalogo-servicos" class="write-allowed bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-4">
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                        <h3 class="text-sm font-bold text-white">Catálogo de serviços</h3>
+                        <p class="text-xs text-slate-400 mt-1">Cadastre serviços disponíveis no atendimento e no formulário público. Remover um serviço não altera OS já abertas.</p>
+                    </div>
+                    <span id="helpdesk-servicos-contador" class="rounded-full border border-slate-700 bg-slate-800 px-3 py-1 text-[11px] text-slate-300">0 serviços</span>
+                </div>
+                <div class="flex flex-col sm:flex-row gap-2">
+                    <label class="sr-only" for="hd-servico-nome">Nome do serviço</label>
+                    <input id="hd-servico-nome" type="text" maxlength="90" placeholder="Ex.: Manutenção preventiva, suporte de rede..." class="min-w-0 flex-1 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white">
+                    <button type="button" onclick="adicionarServicoHelpdesk()" class="bg-primary hover:bg-sky-600 text-white px-4 py-2 rounded-xl text-xs font-semibold"><i class="fa-solid fa-plus mr-1"></i>Adicionar serviço</button>
+                </div>
+                <div class="overflow-x-auto rounded-xl border border-slate-800">
+                    <table class="w-full min-w-[520px] text-left text-xs">
+                        <thead><tr class="bg-slate-800/80 text-slate-400 uppercase"><th class="p-3">Serviço</th><th class="p-3">Situação</th><th class="p-3 text-center">Ação</th></tr></thead>
+                        <tbody id="tabela-helpdesk-servicos" class="divide-y divide-slate-800"></tbody>
+                    </table>
+                </div>
+            </section>
+            <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-3">
+                <div class="flex items-start gap-3">
+                    <div class="w-9 h-9 rounded-xl bg-emerald-500/10 text-emerald-300 flex items-center justify-center shrink-0"><i class="fa-solid fa-link"></i></div>
+                    <div><h3 class="text-sm font-bold text-white">Link público para abrir uma ordem de serviço</h3><p class="text-xs text-slate-400 mt-1">Compartilhe este endereço com solicitantes. O link leva o catálogo de serviços atualizado no momento da cópia.</p></div>
+                </div>
+                <div class="flex flex-col sm:flex-row gap-2">
+                    <label class="sr-only" for="helpdesk-link-publico">Link público do formulário de OS</label>
+                    <input id="helpdesk-link-publico" type="url" readonly placeholder="O link público será configurado após a publicação do formulário." class="min-w-0 flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-200">
+                    <button type="button" onclick="copiarLinkPublicoHelpdesk()" class="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-xl text-xs font-semibold"><i class="fa-regular fa-copy mr-1"></i>Copiar link</button>
+                </div>
+                <p class="text-[11px] text-amber-200/80"><i class="fa-solid fa-shield-halved mr-1"></i>O envio público depende de autenticação anônima e regras de gravação seguras no Firebase.</p>
+            </section>
             <section id="helpdesk-gerenciar-responsaveis" class="write-allowed bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-4">
                 <div>
                     <h3 class="text-sm font-bold text-white">Empresas e prestadores de suporte</h3>
@@ -1324,6 +1356,10 @@
                 <div id="chamado-responsavel-orientacoes" class="hidden mt-2 rounded-xl border border-sky-800/60 bg-sky-950/30 p-3 text-xs text-sky-200 whitespace-pre-wrap"></div>
             </div>
             <div>
+                <label for="chamado-servico" class="block text-slate-300 mb-1">Serviço solicitado</label>
+                <select id="chamado-servico" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white"><option value="">Selecione o serviço</option></select>
+            </div>
+            <div>
                 <label class="block text-slate-300 mb-1">Categoria</label>
                 <select id="chamado-categoria" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white">
                     <option>Hardware</option><option>Software</option><option>Rede / Internet</option><option>Elétrica</option><option>Impressora</option><option>Outro</option>
@@ -1640,7 +1676,11 @@
         try {
             db.config.helpdeskResponsaveis = JSON.parse(localStorage.getItem('helpdeskResponsaveis') || '[]');
             db.config.helpdeskTipos = JSON.parse(localStorage.getItem('helpdeskTiposResponsaveis') || '["Empresa","Prestador"]');
-        } catch (_) { db.config.helpdeskResponsaveis = []; db.config.helpdeskTipos = ['Empresa', 'Prestador']; }
+            const servicosLocais = JSON.parse(localStorage.getItem('helpdeskServicos') || 'null');
+            if (!Array.isArray(db.config.helpdeskServicos)) db.config.helpdeskServicos = Array.isArray(servicosLocais) ? servicosLocais : null;
+        } catch (_) { db.config.helpdeskResponsaveis = []; db.config.helpdeskTipos = ['Empresa', 'Prestador']; db.config.helpdeskServicos = null; }
+        if (!Array.isArray(db.config.helpdeskServicos)) db.config.helpdeskServicos = obterServicosHelpdeskPadrao();
+        db.config.helpdeskPublicUrl = db.config.helpdeskPublicUrl || HELPDESK_PUBLIC_FORM_BASE;
         db.equipamentos = dadosCompletosPasteur.equipamentos.map(e => {
             e._buscaNome = (e.nome || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, "");
             e._buscaCodigo = (e.codigo || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, "");
@@ -1655,6 +1695,7 @@
         renderizarValidacao();
         renderizarChamados();
         renderizarResponsaveisHelpdesk();
+        renderizarServicosHelpdesk();
         renderizarFinanceiro();
         renderizarRastreabilidade();
         renderizarSetores();
@@ -1724,6 +1765,11 @@
                 if (!listaSuporteExisteNoFirebase) db.config.empresasSuporte = carregarEmpresasSuporteLocal();
                 if (!Array.isArray(db.config.helpdeskResponsaveis)) db.config.helpdeskResponsaveis = [];
                 if (!Array.isArray(db.config.helpdeskTipos)) db.config.helpdeskTipos = ['Empresa', 'Prestador'];
+                if (!Array.isArray(db.config.helpdeskServicos)) {
+                    try { db.config.helpdeskServicos = JSON.parse(localStorage.getItem('helpdeskServicos') || 'null'); } catch (_) { db.config.helpdeskServicos = null; }
+                }
+                if (!Array.isArray(db.config.helpdeskServicos)) db.config.helpdeskServicos = obterServicosHelpdeskPadrao();
+                db.config.helpdeskPublicUrl = db.config.helpdeskPublicUrl || HELPDESK_PUBLIC_FORM_BASE;
             }
 
             const eqsCloud = eqSnap.docs.map(doc => {
@@ -1766,6 +1812,7 @@
             renderizarManutencao();
             renderizarValidacao();
             renderizarChamados();
+            renderizarServicosHelpdesk();
             renderizarFinanceiro();
             renderizarRastreabilidade();
             renderizarSetores();
@@ -3166,6 +3213,93 @@
         return String(valor || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     }
 
+    const HELPDESK_PUBLIC_FORM_BASE = 'https://abrir-ordem-de-servico-gilneimeier.innerai.site/';
+
+    function obterServicosHelpdeskPadrao() {
+        return ['Suporte de TI', 'Manutenção corretiva', 'Manutenção preventiva', 'Rede e internet', 'Instalação e configuração', 'Dúvida ou orientação']
+            .map((nome, indice) => ({ id: `padrao-${indice + 1}`, nome, ativo: true }));
+    }
+
+    function obterServicosHelpdesk() {
+        if (!db.config) db.config = { ...dadosCompletosPasteur.config };
+        if (!Array.isArray(db.config.helpdeskServicos)) db.config.helpdeskServicos = obterServicosHelpdeskPadrao();
+        return db.config.helpdeskServicos;
+    }
+
+    function renderizarServicosHelpdesk() {
+        const servicos = obterServicosHelpdesk();
+        const tbody = document.getElementById('tabela-helpdesk-servicos');
+        const contador = document.getElementById('helpdesk-servicos-contador');
+        if (contador) contador.textContent = `${servicos.filter(s => s.ativo !== false).length} serviço(s) ativo(s)`;
+        if (tbody) tbody.innerHTML = servicos.length ? servicos.map(s => `<tr>
+            <td class="p-3 text-slate-200 font-medium">${escaparTextoChamado(s.nome)}</td>
+            <td class="p-3"><span class="inline-flex rounded-full px-2.5 py-1 text-[10px] font-semibold ${s.ativo === false ? 'bg-slate-800 text-slate-400' : 'bg-emerald-950/60 text-emerald-300 border border-emerald-800/60'}">${s.ativo === false ? 'Inativo' : 'Ativo'}</span></td>
+            <td class="p-3 text-center"><button type="button" onclick="removerServicoHelpdesk('${escaparTextoChamado(s.id)}')" class="text-red-300 hover:text-red-200">Remover</button></td>
+        </tr>`).join('') : '<tr><td colspan="3" class="p-4 text-center text-slate-500">Nenhum serviço cadastrado.</td></tr>';
+        const select = document.getElementById('chamado-servico');
+        if (select) {
+            const anterior = select.value;
+            const ativos = servicos.filter(s => s.ativo !== false);
+            select.innerHTML = '<option value="">Selecione o serviço</option>' + ativos.map(s => `<option value="${escaparTextoChamado(s.id)}">${escaparTextoChamado(s.nome)}</option>`).join('');
+            if (ativos.some(s => String(s.id) === String(anterior))) select.value = anterior;
+        }
+        const link = document.getElementById('helpdesk-link-publico');
+        const base = db.config.helpdeskPublicUrl || HELPDESK_PUBLIC_FORM_BASE;
+        if (link && base && !base.includes('__PUBLIC')) link.value = base;
+    }
+
+    async function persistirServicosHelpdesk() {
+        try { localStorage.setItem('helpdeskServicos', JSON.stringify(obterServicosHelpdesk())); } catch (_) {}
+        try { await salvarConfiguracoesFirebase(); }
+        catch (erro) {
+            console.error('Erro ao sincronizar o catálogo de serviços:', erro);
+            alert('O catálogo foi mantido neste dispositivo, mas não sincronizou com o Firebase.');
+        }
+    }
+
+    async function adicionarServicoHelpdesk() {
+        if (!ehEquipeTecnica()) return alert('Somente a equipe técnica pode cadastrar serviços.');
+        const campo = document.getElementById('hd-servico-nome');
+        const nome = campo.value.trim();
+        if (!nome) return alert('Informe o nome do serviço.');
+        const servicos = obterServicosHelpdesk();
+        if (servicos.some(s => s.nome.trim().toLocaleLowerCase('pt-BR') === nome.toLocaleLowerCase('pt-BR'))) return alert('Esse serviço já está cadastrado.');
+        if (servicos.length >= 50) return alert('O catálogo pode conter até 50 serviços.');
+        servicos.push({ id: `svc-${Date.now()}`, nome, ativo: true });
+        campo.value = '';
+        await persistirServicosHelpdesk();
+        renderizarServicosHelpdesk();
+    }
+
+    async function removerServicoHelpdesk(id) {
+        if (!ehEquipeTecnica()) return alert('Somente a equipe técnica pode remover serviços.');
+        const servicos = obterServicosHelpdesk();
+        const alvo = servicos.find(s => String(s.id) === String(id));
+        if (!alvo || !confirm(`Remover o serviço "${alvo.nome}" do catálogo? OS já abertas serão preservadas.`)) return;
+        db.config.helpdeskServicos = servicos.filter(s => String(s.id) !== String(id));
+        await persistirServicosHelpdesk();
+        renderizarServicosHelpdesk();
+    }
+
+    async function copiarLinkPublicoHelpdesk() {
+        const base = db.config.helpdeskPublicUrl || HELPDESK_PUBLIC_FORM_BASE;
+        if (!base || base.includes('__PUBLIC')) return alert('O formulário público ainda não foi publicado.');
+        try {
+            const url = new URL(base, window.location.href);
+            const catalogo = obterServicosHelpdesk().filter(s => s.ativo !== false).map(s => ({ id: String(s.id), nome: String(s.nome) }));
+            url.searchParams.set('servicos', JSON.stringify(catalogo));
+            url.searchParams.set('empresa', db.config.empresa || 'Atendimento');
+            if (/^#[0-9a-f]{6}$/i.test(db.config.cor || '')) url.searchParams.set('cor', db.config.cor);
+            await navigator.clipboard.writeText(url.toString());
+            const campo = document.getElementById('helpdesk-link-publico');
+            if (campo) campo.value = url.toString();
+            alert('Link público copiado. Qualquer pessoa com este endereço poderá abrir uma OS.');
+        } catch (erro) {
+            console.error('Não foi possível copiar o link público:', erro);
+            alert('Não foi possível copiar automaticamente. Confira se o navegador permite acesso à área de transferência.');
+        }
+    }
+
     function obterResponsaveisHelpdesk() {
         if (!Array.isArray(db.config.helpdeskResponsaveis)) db.config.helpdeskResponsaveis = [];
         if (!Array.isArray(db.config.helpdeskTipos)) db.config.helpdeskTipos = ['Empresa', 'Prestador'];
@@ -3321,7 +3455,7 @@
                 <td class="p-3.5 text-slate-300">${escaparTextoChamado(c.solicitanteNome || '-')}<div class="text-[10px] text-slate-500">${escaparTextoChamado(c.contato || '')}</div></td>
                 <td class="p-3.5 font-medium text-white"><span class="font-mono text-xs text-sky-400 mr-1">[${escaparTextoChamado(eq.codigo)}]</span> ${escaparTextoChamado(eq.nome)}</td>
                 <td class="p-3.5 text-slate-300 font-semibold">${escaparTextoChamado(c.unidade)}</td>
-                <td class="p-3.5 text-slate-300"><span class="text-[10px] text-slate-500">${escaparTextoChamado(c.categoria || 'Geral')}</span><br>${escaparTextoChamado(c.descricao)}${trecho}</td>
+                <td class="p-3.5 text-slate-300"><span class="text-[10px] text-slate-500">${escaparTextoChamado(c.servicoNome || c.categoria || 'Geral')}</span><br>${escaparTextoChamado(c.descricao)}${trecho}</td>
                 <td class="p-3.5"><span class="inline-block px-2.5 py-1 rounded-lg text-xs font-semibold bg-amber-950/60 text-amber-300 border border-amber-800/60">${escaparTextoChamado(c.prioridade || 'Média')}</span></td>
                 <td class="p-3.5"><span class="inline-block px-3 py-1 rounded-full text-xs font-semibold ${badgeStatus}">${escaparTextoChamado(c.status || 'Aberto')}</span></td>
                 <td class="p-3.5 text-center">${acao}</td>
@@ -3362,6 +3496,13 @@
         selectUnidade.disabled = !!c && !modoEdicao;
         document.getElementById('chamado-categoria').value = c?.categoria || 'Hardware';
         document.getElementById('chamado-categoria').disabled = !!c && !modoEdicao;
+        const selectServico = document.getElementById('chamado-servico');
+        if (selectServico) {
+            const servicoExistente = obterServicosHelpdesk().find(s => String(s.id) === String(c?.servicoId || ''));
+            if (c?.servicoNome && !servicoExistente) selectServico.add(new Option(c.servicoNome, c.servicoId || `legacy-${c.id}`));
+            selectServico.value = c?.servicoId || '';
+            selectServico.disabled = !!c && !modoEdicao;
+        }
         document.getElementById('chamado-prioridade').value = c?.prioridade || 'Média';
         document.getElementById('chamado-prioridade').disabled = !!c && !modoEdicao;
         mostrarOrientacoesResponsavelHelpdesk();
@@ -3410,8 +3551,10 @@
                 if (!unidade) return alert('Selecione a unidade ou setor.');
                 if (!contato) return alert('Informe um telefone, e-mail ou ramal para contato.');
                 const status = document.getElementById('chamado-status').value;
+                const servicoEscolhido = obterServicosHelpdesk().find(s => String(s.id) === String(document.getElementById('chamado-servico')?.value || ''));
                 dados = {
                     ...existente, contato, equipamentoId: equipamentoId || '', equipamentoNome: eq?.nome || 'Não informado',
+                    servicoId: servicoEscolhido?.id || existente.servicoId || '', servicoNome: servicoEscolhido?.nome || existente.servicoNome || '',
                     unidade, categoria: document.getElementById('chamado-categoria').value,
                     prioridade: document.getElementById('chamado-prioridade').value, descricao,
                     helpdeskResponsavelId: responsavelSuporte?.id || '', helpdeskResponsavelNome: responsavelSuporte?.nome || '', helpdeskResponsavelTipo: responsavelSuporte?.tipo || '',
@@ -3436,11 +3579,14 @@
             if (!unidade) return alert('Selecione a unidade ou setor.');
             const contato = document.getElementById('chamado-contato').value.trim();
             if (!contato) return alert('Informe um telefone, e-mail ou ramal para contato.');
+            if (!document.getElementById('chamado-servico').value) return alert('Selecione o serviço solicitado.');
             const equipamentoId = document.getElementById('chamado-eq-select').value;
             const eq = db.equipamentos.find(e => String(e.id) === String(equipamentoId));
             const chamadoId = `${Date.now()}`;
+            const servicoEscolhido = obterServicosHelpdesk().find(s => String(s.id) === String(document.getElementById('chamado-servico')?.value || ''));
             dados = {
                 id: chamadoId, equipamentoId: equipamentoId || '', equipamentoNome: eq?.nome || 'Não informado',
+                servicoId: servicoEscolhido?.id || '', servicoNome: servicoEscolhido?.nome || '',
                 unidade, categoria: document.getElementById('chamado-categoria').value,
                 prioridade: document.getElementById('chamado-prioridade').value, status: 'Aberto', descricao, contato,
                 helpdeskResponsavelId: responsavelSuporte?.id || '', helpdeskResponsavelNome: responsavelSuporte?.nome || '', helpdeskResponsavelTipo: responsavelSuporte?.tipo || '',
